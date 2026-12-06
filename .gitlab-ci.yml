@@ -1,0 +1,42 @@
+stages:
+  - deploy
+
+variables:
+  # Dossier de l'hôte (machine du runner) où la base SQLite est persistée.
+  # Surchargeable dans Settings > CI/CD > Variables du projet.
+  DATA_DIR: /srv/zeit-tracker/data
+  # Port exposé sur la machine du runner
+  APP_PORT: "8087"
+  COMPOSE_PROJECT_NAME: zeit-tracker
+
+deploy:
+  stage: deploy
+  image: docker:27
+  # Pas de `tags:` : le job est pris par n'importe quel runner du projet.
+  # Si le runner refuse les jobs sans tag (Settings > CI/CD > Runners
+  # > "Run untagged jobs"), ajouter ici `tags: [<ton-tag>]`.
+  variables:
+    DOCKER_HOST: unix:///var/run/docker.sock
+  before_script:
+    - |
+      if [ ! -S /var/run/docker.sock ]; then
+        echo "ERREUR - socket Docker absent dans le conteneur du runner."
+        echo "Ajoute dans /etc/gitlab-runner/config.toml (section runners.docker) :"
+        echo '  volumes = ["/var/run/docker.sock:/var/run/docker.sock", "/cache"]'
+        echo "puis relance : sudo gitlab-runner restart"
+        exit 1
+      fi
+    # Le plugin compose n'est pas toujours présent dans l'image docker:27
+    - docker compose version >/dev/null 2>&1 || apk add --no-cache docker-cli-compose
+  script:
+    - docker version
+    - docker compose version
+    - docker compose build
+    - docker compose up -d --remove-orphans
+    - docker compose ps
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+  environment:
+    name: production
+    # Décommentez et adaptez l'URL publique de votre instance :
+    # url: https://temps.example.com
